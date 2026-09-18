@@ -414,6 +414,26 @@
     ctx.restore();
   }
 
+  /**
+   * Draws a grid of modules snapped to whole device pixels so bars and QR
+   * modules stay crisp (and scannable from the screen) at any zoom.
+   */
+  function drawModules(ctx, x, y, width, height, cols, isDark, rows) {
+    const t = ctx.getTransform();
+    const unit = t.a; // device px per dot
+    const mw = Math.max(1, Math.round((width / cols) * unit));
+    const mh = rows > 1 ? mw : Math.max(1, Math.round(height * unit));
+    const x0 = Math.round(t.e + x * unit + (width * unit - mw * cols) / 2);
+    const y0 = Math.round(t.f + y * unit);
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.fillStyle = INK;
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) if (isDark(c, r)) ctx.fillRect(x0 + c * mw, y0 + r * mh, mw, mh);
+    }
+    ctx.restore();
+  }
+
   function drawBarcode(ctx, b, y) {
     const width = b.modules.length * b.moduleWidth;
     if (b.error || !b.modules) {
@@ -429,10 +449,7 @@
       drawHri(ctx, b.hri, b.hriFont, ox + width / 2, top);
       top += hriHeight(b.hriFont);
     }
-    ctx.fillStyle = INK;
-    for (let i = 0; i < b.modules.length; i++) {
-      if (b.modules[i] === '1') ctx.fillRect(ox + i * b.moduleWidth, top, b.moduleWidth, b.height);
-    }
+    drawModules(ctx, ox, top, width, b.height, b.modules.length, (i) => b.modules[i] === '1', 1);
     top += b.height;
     if (below) drawHri(ctx, b.hri, b.hriFont, ox + width / 2, top + 4);
   }
@@ -445,10 +462,8 @@
     }
     const size = b.rows.length * b.moduleSize;
     const ox = offsetX(b.align, b.marginLeft, b.areaWidth, size);
-    ctx.fillStyle = INK;
-    b.rows.forEach((row, r) => {
-      for (let c = 0; c < row.length; c++) if (row[c] === '1') ctx.fillRect(ox + c * b.moduleSize, y + r * b.moduleSize, b.moduleSize, b.moduleSize);
-    });
+    const n = b.rows.length;
+    drawModules(ctx, ox, y, size, size, n, (c, r) => b.rows[r][c] === '1', n);
   }
 
   function drawImage(ctx, b, y) {
@@ -488,8 +503,10 @@
     wrap.replaceChildren();
     if (!doc) return;
     const zoom = state.zoom;
-    const scale = 0.62 * zoom; // CSS px per printer dot
     const paperDots = doc.paperWidthMm * 8;
+    // CSS px per printer dot; shrink to fit narrow screens.
+    const available = Math.max(160, (wrap.clientWidth || 600) - 24);
+    const scale = Math.min(0.62 * zoom, available / paperDots);
     const pad = Math.max(0, (paperDots - doc.dotsWidth) / 2);
     const dpr = Math.max(1, window.devicePixelRatio || 1);
     const TOP = 16;
@@ -558,7 +575,7 @@
       }
       group.push(b);
     }
-    if (group.length || !sheet) flushGroup(40);
+    if (group.length || sheetCount === 0) flushGroup(40); // no empty sheet after a final cut
     if (!doc.blocks.length) {
       wrap.replaceChildren(el('p', { class: 'muted', text: 'Nothing printable in this job (only status requests or settings).' }));
     }
@@ -653,6 +670,12 @@
   const follow = $('#follow');
   follow.checked = safeGet('follow') !== '0';
   follow.addEventListener('change', () => safeSet('follow', follow.checked ? '1' : '0'));
+
+  let resizeTimer = null;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => { if (state.tab === 'receipt') renderReceipt(); }, 150);
+  });
 
   refreshAll().catch((err) => console.error(err));
   connect();
