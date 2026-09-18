@@ -1,0 +1,23 @@
+# Two virtual printers (80 mm receipt + 58 mm kitchen) and the web UI.
+#   docker compose up -d        ->  http://localhost:8080
+#   printers on localhost:9100 and localhost:9101
+services:
+  printer-simulator:
+    image: escpos-printer-simulator:latest
+    build: .
+    container_name: escpos-printer-simulator
+    ports:
+      - "9100:9100"   # receipt printer (raw / JetDirect)
+      - "9101:9101"   # kitchen printer
+      - "8080:8080"   # web UI + HTTP API
+    environment:
+      # id:port:paper-mm:columns:code-page
+      PRINTERS: "receipt:9100:80:48:cp850,kitchen:9101:58:32:cp860"
+      MAX_JOBS: "500"
+      MAX_JOB_AGE_HOURS: "72"
+    volumes:
+      - printer-data:/data
+    restart: unless-stopped
+
+volumes:
+  printer-data:
