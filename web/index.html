@@ -1,0 +1,125 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>ESC/POS Printer Simulator</title>
+  <link rel="icon" href="favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <img src="favicon.svg" alt="" width="26" height="26">
+      <div>
+        <h1>ESC/POS Printer Simulator</h1>
+        <span class="sub" id="version"></span>
+      </div>
+    </div>
+    <div class="search">
+      <input id="search" type="search" placeholder="Search printed text…" autocomplete="off" aria-label="Search printed text">
+    </div>
+    <div class="top-actions">
+      <span class="live" id="live" title="Live updates"><i></i><span>connecting</span></span>
+      <label class="toggle" title="Open new jobs automatically"><input type="checkbox" id="follow" checked> Follow new jobs</label>
+      <button class="btn danger" id="clear" type="button">Clear jobs</button>
+    </div>
+  </header>
+
+  <main class="layout">
+    <aside class="sidebar">
+      <section class="panel" aria-labelledby="printers-title">
+        <div class="panel-head">
+          <h2 id="printers-title">Printers</h2>
+        </div>
+        <div id="printers" class="printers"></div>
+      </section>
+
+      <section class="panel jobs-panel" aria-labelledby="jobs-title">
+        <div class="panel-head">
+          <h2 id="jobs-title">Jobs <span class="count" id="job-count"></span></h2>
+          <div class="chips" id="printer-filter" role="tablist" aria-label="Filter by printer"></div>
+        </div>
+        <ol id="jobs" class="jobs"></ol>
+        <p id="jobs-empty" class="empty" hidden>No jobs yet. Send ESC/POS bytes to a printer port, e.g.<br><code>printf 'Hello\n\x1dV\x00' | nc localhost 9100</code></p>
+      </section>
+    </aside>
+
+    <section class="viewer" id="viewer">
+      <div class="placeholder" id="viewer-empty">
+        <svg viewBox="0 0 64 64" width="64" height="64" aria-hidden="true"><path d="M14 6h36v52l-6-4-6 4-6-4-6 4-6-4-6 4z" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round"/><path d="M22 18h20M22 26h20M22 34h12" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/></svg>
+        <p>Select a job to see what was printed.</p>
+      </div>
+      <article id="job" hidden>
+        <header class="job-head">
+          <div class="job-title">
+            <h2 id="job-title"></h2>
+            <p id="job-meta" class="muted"></p>
+          </div>
+          <div class="job-actions">
+            <a class="btn" id="download" download>Download .bin</a>
+            <button class="btn danger ghost" id="delete" type="button">Delete</button>
+          </div>
+        </header>
+        <div id="job-alerts"></div>
+        <nav class="tabs" role="tablist">
+          <button role="tab" data-tab="receipt" aria-selected="true">Receipt</button>
+          <button role="tab" data-tab="text" aria-selected="false">Text</button>
+          <button role="tab" data-tab="commands" aria-selected="false">Commands</button>
+          <button role="tab" data-tab="hex" aria-selected="false">Hex</button>
+          <span class="spacer"></span>
+          <div class="zoom" id="zoom" aria-label="Zoom">
+            <button type="button" data-zoom="0.5">50%</button>
+            <button type="button" data-zoom="0.75">75%</button>
+            <button type="button" data-zoom="1">100%</button>
+            <button type="button" data-zoom="1.5">150%</button>
+          </div>
+        </nav>
+        <div class="tab-body" data-body="receipt"><div class="paper-wrap" id="paper-wrap"></div></div>
+        <div class="tab-body" data-body="text" hidden><pre id="text" class="mono"></pre></div>
+        <div class="tab-body" data-body="commands" hidden>
+          <label class="toggle small"><input type="checkbox" id="only-unsupported"> Only unsupported / incomplete</label>
+          <div class="table-wrap"><table class="commands"><thead><tr><th>Offset</th><th>Command</th><th>Description</th><th>Bytes</th></tr></thead><tbody id="commands"></tbody></table></div>
+        </div>
+        <div class="tab-body" data-body="hex" hidden><pre id="hex" class="mono"></pre></div>
+      </article>
+    </section>
+  </main>
+
+  <template id="printer-template">
+    <div class="printer">
+      <div class="printer-head">
+        <span class="dot"></span>
+        <div class="printer-name">
+          <strong class="name"></strong>
+          <span class="muted addr"></span>
+        </div>
+        <span class="pill state"></span>
+      </div>
+      <div class="printer-stats muted"></div>
+      <details class="faults">
+        <summary>State &amp; faults</summary>
+        <div class="field">
+          <span class="label">Connection</span>
+          <div class="segmented modes"></div>
+          <div class="mode-params">
+            <label class="param reset-param">reset after <input type="number" min="0" step="1" class="reset-bytes"> bytes</label>
+            <label class="param slow-param">read <input type="number" min="1" step="1" class="slow-bps"> bytes/s</label>
+          </div>
+          <p class="hint mode-hint muted"></p>
+        </div>
+        <div class="field">
+          <span class="label">Printer condition</span>
+          <div class="conditions"></div>
+        </div>
+        <div class="field">
+          <span class="label">Status bytes now</span>
+          <div class="status-bytes mono"></div>
+        </div>
+      </details>
+    </div>
+  </template>
+
+  <script src="app.js"></script>
+</body>
+</html>
