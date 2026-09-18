@@ -196,7 +196,7 @@ describe('printing over TCP port 9100', () => {
     assert.match(text, new RegExp(`Pedido ${marker}`));
     assert.match(text, /2x Pão de açúcar/);
     assert.match(text, /Observação: sem gelo/);
-    assert.match(text, /\[BARCODE EAN13 789123456789\]/);
+    assert.match(text, /\[BARCODE EAN13 7891234567895\]/);
     assert.match(text, new RegExp(`\\[QR https://example.com/order/${marker}\\]`));
     assert.match(text, /\[PARTIAL CUT\]/);
 

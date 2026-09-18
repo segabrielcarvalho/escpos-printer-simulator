@@ -56,7 +56,7 @@ export function renderText(doc: Pick<RenderedDocument, 'blocks' | 'columns'>): s
         out.push('[BEEP]');
         break;
       case 'barcode':
-        out.push(center(`[BARCODE ${b.symbology} ${b.data}]`, columns));
+        out.push(center(`[BARCODE ${b.symbology} ${b.error ? b.data : b.hri || b.data}]`, columns));
         break;
       case 'qr':
         out.push(center(`[QR ${b.data}]`, columns));
