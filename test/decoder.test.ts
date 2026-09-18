@@ -280,6 +280,11 @@ describe('cash drawer and buzzer', () => {
     assert.equal(d.onMs, 300);
   });
 
+  test('ESC ( A: beeper', () => {
+    const b = only(decode(ESC, 0x28, 0x41, 4, 0, 0x30, 0x30, 3, 10), 'beep');
+    assert.equal(b.times, 3);
+  });
+
   test('ESC B n t: buzzer', () => {
     assert.deepEqual(only(decode(ESC, 0x42, 2, 3), 'beep'), { type: 'beep', times: 2, durationMs: 150 });
   });
@@ -402,6 +407,21 @@ describe('images', () => {
   test('ESC * 0: 8-dot single density is stretched', () => {
     const img = only(decode(ESC, 0x2a, 0, 1, 0, 0xff, LF), 'image');
     assert.deepEqual([img.width, img.height, img.scaleX, img.scaleY], [1, 8, 2, 3]);
+  });
+
+  test('GS * / GS /: define and print a downloaded bit image', () => {
+    // x=1 (8 columns), y=1 (8 rows): column 0 = 0x80 (top-left dot), others empty
+    const doc = decode(GS, 0x2a, 1, 1, 0x80, 0, 0, 0, 0, 0, 0, 0x01, GS, 0x2f, 0);
+    const img = only(doc, 'image');
+    assert.deepEqual([img.width, img.height], [8, 8]);
+    const bits = Buffer.from(img.bitmap, 'base64');
+    assert.equal(bits[0], 0x80); // (0,0)
+    assert.equal(bits[7], 0x01); // column 7, bottom row
+  });
+
+  test('FS p: NV bit image is drawn as a placeholder', () => {
+    const p = only(decode(0x1c, 0x70, 1, 0), 'placeholder');
+    assert.equal(p.label, 'NV bit image');
   });
 
   test('GS ( L raster graphics: store (fn 112) and print (fn 50)', () => {
