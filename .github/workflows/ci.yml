@@ -1,0 +1,61 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Type check and tests (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        node: ['24']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+          cache: npm
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    needs: test
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build (runs the test suite inside the build)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          load: true
+          push: false
+          tags: escpos-printer-simulator:ci
+      - name: Smoke test the container
+        run: |
+          docker run -d --name sim -p 9100:9100 -p 8080:8080 escpos-printer-simulator:ci
+          for i in $(seq 1 30); do
+            [ "$(docker inspect -f '{{.State.Health.Status}}' sim)" = healthy ] && break
+            sleep 1
+          done
+          docker inspect -f '{{.State.Health.Status}}' sim | grep -q healthy
+          node examples/print-demo.mjs localhost 9100 48
+          sleep 1
+          curl -sf localhost:8080/api/jobs/latest | grep -q 'CAFÉ SIMULAÇÃO'
+          # full integration suite against the container IP (bypasses the localhost port proxy)
+          SIM_HOST=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' sim) \
+          SIM_TCP_PORT=9100 SIM_HTTP_PORT=8080 node --test test/integration/tcp-api.test.ts
+      - name: LAN discovery test (macvlan and ipvlan)
+        run: |
+          IMAGE=escpos-printer-simulator:ci sh scripts/lan-test/run.sh macvlan
+          IMAGE=escpos-printer-simulator:ci sh scripts/lan-test/run.sh ipvlan
+      - if: always()
+        run: docker rm -f sim || true
