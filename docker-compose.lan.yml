@@ -1,0 +1,79 @@
+# Virtual printers as real devices on your LAN: each container gets its own IP
+# (and MAC) through a macvlan network, answers on port 9100 like a real printer
+# and announces itself with mDNS/DNS-SD and SNMP.
+#
+#   cp lan.env.example lan.env        # adjust interface, subnet and IPs
+#   docker compose --env-file lan.env -f docker-compose.lan.yml up -d
+#
+# Wi-Fi hosts: most access points drop frames from unknown MAC addresses, so
+# macvlan usually does not work over Wi-Fi. Use the ipvlan L2 override instead:
+#   docker compose --env-file lan.env -f docker-compose.lan.yml -f docker-compose.lan.ipvlan.yml up -d
+#
+# Note: with macvlan/ipvlan the Docker host itself cannot reach the containers
+# unless you add a "shim" interface (see README, "Own IP on the LAN").
+
+x-printer: &printer
+  image: escpos-printer-simulator:latest
+  build: .
+  restart: unless-stopped
+
+services:
+  receipt-printer:
+    <<: *printer
+    hostname: ${RECEIPT_HOSTNAME:-receipt-printer}
+    environment:
+      LAN_MODE: "true"               # enables mDNS + SNMP
+      HTTP_PORT: "80"                # web UI at http://<ip>/ (like a printer's admin page)
+      PRINTER_PORT: "9100"
+      PRINTER_NAME: ${RECEIPT_NAME:-Receipt printer}
+      PAPER_WIDTH: "80"
+      COLUMNS: "48"
+      CODEPAGE: ${RECEIPT_CODEPAGE:-cp850}
+      MDNS_HOSTNAME: ${RECEIPT_HOSTNAME:-receipt-printer}
+      PRINTER_MANUFACTURER: ${PRINTER_MANUFACTURER:-ESC/POS Simulator}
+      PRINTER_MODEL: ${PRINTER_MODEL:-Virtual Thermal Printer 80}
+      SNMP_COMMUNITY: ${SNMP_COMMUNITY:-public}
+    networks:
+      lan:
+        ipv4_address: ${RECEIPT_IP:-192.168.1.240}
+        mac_address: ${RECEIPT_MAC:-02:50:52:4e:54:01}
+    volumes:
+      - receipt-data:/data
+
+  kitchen-printer:
+    <<: *printer
+    hostname: ${KITCHEN_HOSTNAME:-kitchen-printer}
+    environment:
+      LAN_MODE: "true"
+      HTTP_PORT: "80"
+      PRINTER_PORT: "9100"
+      PRINTER_NAME: ${KITCHEN_NAME:-Kitchen printer}
+      PAPER_WIDTH: "58"
+      COLUMNS: "32"
+      CODEPAGE: ${KITCHEN_CODEPAGE:-cp860}
+      MDNS_HOSTNAME: ${KITCHEN_HOSTNAME:-kitchen-printer}
+      PRINTER_MANUFACTURER: ${PRINTER_MANUFACTURER:-ESC/POS Simulator}
+      PRINTER_MODEL: ${PRINTER_MODEL_58:-Virtual Thermal Printer 58}
+      SNMP_COMMUNITY: ${SNMP_COMMUNITY:-public}
+    networks:
+      lan:
+        ipv4_address: ${KITCHEN_IP:-192.168.1.241}
+        mac_address: ${KITCHEN_MAC:-02:50:52:4e:54:02}
+    volumes:
+      - kitchen-data:/data
+
+networks:
+  lan:
+    driver: macvlan
+    driver_opts:
+      parent: ${LAN_PARENT:-eth0}      # host interface connected to the LAN
+    ipam:
+      config:
+        - subnet: ${LAN_SUBNET:-192.168.1.0/24}
+          gateway: ${LAN_GATEWAY:-192.168.1.1}
+          # keep Docker's own allocations out of your DHCP pool
+          ip_range: ${LAN_IP_RANGE:-192.168.1.240/29}
+
+volumes:
+  receipt-data:
+  kitchen-data:

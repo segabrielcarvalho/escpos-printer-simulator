@@ -1,0 +1,23 @@
+# Override for docker-compose.lan.yml: ipvlan L2 instead of macvlan.
+# All containers share the parent interface's MAC address (so mac_address is
+# ignored), which is why this works on Wi-Fi where macvlan usually does not.
+#
+#   docker compose --env-file lan.env -f docker-compose.lan.yml -f docker-compose.lan.ipvlan.yml up -d
+services:
+  receipt-printer:
+    networks:
+      lan:
+        ipv4_address: ${RECEIPT_IP:-192.168.1.240}
+        mac_address: !reset null
+  kitchen-printer:
+    networks:
+      lan:
+        ipv4_address: ${KITCHEN_IP:-192.168.1.241}
+        mac_address: !reset null
+
+networks:
+  lan:
+    driver: ipvlan
+    driver_opts:
+      parent: ${LAN_PARENT:-eth0}
+      ipvlan_mode: l2

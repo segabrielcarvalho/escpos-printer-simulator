@@ -1,0 +1,4 @@
+# "Another device on the LAN" used by scripts/lan-test/run.sh
+FROM alpine:3.20
+RUN apk add --no-cache nmap nmap-scripts bind-tools net-snmp-tools python3 curl netcat-openbsd
+COPY mdns_query.py /usr/local/bin/mdns_query.py
