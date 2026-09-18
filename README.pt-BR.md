@@ -234,7 +234,7 @@ As respostas são JSON, salvo indicação em contrário. Os ids dos jobs ordenam
 | `GET /api/printers/{id}` | Uma impressora |
 | `PUT /api/printers/{id}/state` | Muda o modo e as condições. Corpo (qualquer subconjunto): `{"mode":"online\|offline\|hang\|reset\|close\|slow","resetAfterBytes":64,"bytesPerSecond":256,"paperOut":false,"paperNearEnd":false,"coverOpen":false,"cutterError":false,"drawerOpen":false}` |
 | `POST /api/printers/{id}/print` | Imprime os bytes ESC/POS enviados no corpo da requisição (sem respostas de status) |
-| `GET /api/jobs?printer=&q=&since=&limit=` | Lista jobs (o mais recente primeiro). `q` busca no texto impresso. `since` é epoch em ms ou data ISO |
+| `GET /api/jobs?printer=&q=&since=&limit=` | Lista jobs (o mais recente primeiro). `q` busca no texto impresso. `since` (epoch em ms ou data ISO) mantém os jobs terminados a partir desse instante |
 | `GET /api/jobs/wait?printer=&since=&timeout=` | **Aguarda o próximo job** (long poll; padrão 30 s, máximo 300 s). Com `since`, responde na hora se já chegou um job depois desse instante. `408` se o tempo acabar |
 | `GET /api/jobs/latest?printer=` | Job mais recente |
 | `GET /api/jobs/{id}` | Metadados do job, texto puro e modelo de renderização |

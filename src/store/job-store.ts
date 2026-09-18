@@ -61,9 +61,15 @@ export interface PrinterLayout {
   codePage: string;
 }
 
+let lastIdTime = 0;
+
 function newId(): string {
-  // Lexicographically sortable by time: 11 base-36 chars of ms + 6 random hex chars.
-  return `${Date.now().toString(36).padStart(11, '0')}-${randomBytes(3).toString('hex')}`;
+  // Lexicographically sortable by time: 11 base-36 chars of a strictly increasing
+  // millisecond clock + 6 random hex chars. Two jobs never share the time part,
+  // so the order survives a reload even for jobs received in the same millisecond.
+  const t = Math.max(Date.now(), lastIdTime + 1);
+  lastIdTime = t;
+  return `${t.toString(36).padStart(11, '0')}-${randomBytes(3).toString('hex')}`;
 }
 
 function previewOf(text: string): string {
@@ -180,7 +186,7 @@ export class JobStore extends EventEmitter {
     const limit = query.limit ?? Number.MAX_SAFE_INTEGER;
     for (const j of this.jobs) {
       if (query.printerId && j.printerId !== query.printerId) continue;
-      if (query.since !== undefined && Date.parse(j.receivedAt) < query.since) continue;
+      if (query.since !== undefined && Date.parse(j.finishedAt) < query.since) continue;
       if (q && !j.text.toLowerCase().includes(q) && !j.id.includes(q)) continue;
       out.push(j);
       if (out.length >= limit) break;

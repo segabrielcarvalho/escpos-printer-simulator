@@ -230,7 +230,7 @@ All responses are JSON unless noted. Job ids sort by time.
 | `GET /api/printers/{id}` | One printer |
 | `PUT /api/printers/{id}/state` | Change mode and conditions. Body (any subset): `{"mode":"online\|offline\|hang\|reset\|close\|slow","resetAfterBytes":64,"bytesPerSecond":256,"paperOut":false,"paperNearEnd":false,"coverOpen":false,"cutterError":false,"drawerOpen":false}` |
 | `POST /api/printers/{id}/print` | Print raw ESC/POS bytes sent as the request body (no status replies) |
-| `GET /api/jobs?printer=&q=&since=&limit=` | List jobs (newest first). `q` searches the printed text. `since` is epoch ms or an ISO date |
+| `GET /api/jobs?printer=&q=&since=&limit=` | List jobs (newest first). `q` searches the printed text. `since` (epoch ms or ISO date) keeps jobs that finished at or after that time |
 | `GET /api/jobs/wait?printer=&since=&timeout=` | **Waits for the next job** (long poll, default 30 s, max 300 s). With `since`, returns at once if a job already arrived after that time. `408` on timeout |
 | `GET /api/jobs/latest?printer=` | Most recent job |
 | `GET /api/jobs/{id}` | Job metadata, plain text and render model |
