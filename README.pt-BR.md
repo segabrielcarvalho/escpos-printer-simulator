@@ -1,90 +1,54 @@
 # Simulador de Impressora ESC/POS
 
-**Uma impressora térmica de rede que roda dentro de um container Docker.** Aponte o seu PDV, sistema de
-cozinha ou de pedidos para a porta `9100` e veja cada cupom aparecer, ao vivo, no navegador: fontes,
-tamanhos, códigos de barras, QR codes, imagens, cortes e aberturas de gaveta. Ela responde às consultas de
-status como uma impressora de verdade, e você pode fazê-la falhar de propósito.
+Teste a impressão de cupons e pedidos de cozinha do seu PDV ou sistema de pedidos sem uma impressora
+física. Envie bytes ESC/POS via TCP e veja o cupom aparecer ao vivo no navegador.
 
 [English](README.md)
 
-![Cupons chegando ao vivo no visualizador web](docs/demo.gif)
+![Visualização de um cupom ao vivo](docs/demo.gif)
 
-## Por que existe
+- Rode várias impressoras virtuais com papel de 58 mm ou 80 mm.
+- Visualize texto formatado, QR codes, códigos de barras e imagens. Inspecione os comandos e os bytes recebidos.
+- Use a API HTTP para aguardar impressões e conferir o conteúdo dos cupons em testes de ponta a ponta.
+- Simule falta de papel, tampa aberta, erro de guilhotina e falhas de conexão. Consulte o status via ESC/POS.
+- Teste a descoberta na rede local com mDNS/DNS-SD e SNMP somente leitura, quando habilitados.
 
-Testar software que imprime é trabalhoso: precisa de impressora física, papel, alguém olhando, e mesmo
-assim não dá para reproduzir "a impressora ficou sem papel no meio do movimento" quando você quiser.
-O simulador oferece:
-
-- **Um endpoint de rede de verdade.** TCP "raw" / JetDirect na porta 9100, como Epson, Bematech, Elgin,
-  Daruma, Xprinter, Rongta e a maioria das impressoras ESC/POS. O seu código não percebe a diferença.
-- **Cupons que você vê e confere em teste.** Uma página web desenha cada job como papel na largura certa,
-  e uma API HTTP entrega o texto decodificado para testes automatizados (E2E).
-- **Status igual ao de uma impressora real.** `DLE EOT` e `GS r` recebem os mesmos bytes que uma
-  impressora envia para "online", "tampa aberta", "sem papel", "papel acabando" e "erro de guilhotina".
-- **Falhas sob demanda.** Recusar conexões, travar, resetar após N bytes, fechar sem ler, ler devagar.
-  Teste timeouts e novas tentativas antes que os seus clientes testem.
-- **Descoberta como um aparelho de verdade (opcional).** Cada impressora virtual pode ter IP e MAC
-  próprios na sua rede, anunciados por mDNS/DNS-SD e SNMP.
-
-| Cupom | Pedido da cozinha, tema escuro | Celular |
+| Cupom | Pedido de cozinha | Log de comandos |
 |---|---|---|
-| ![Cupom](docs/screenshot.png) | ![Pedido da cozinha](docs/screenshot-dark.png) | ![Celular](docs/screenshot-mobile.png) |
-
-O log de comandos decodificados de cada job:
-
-![Log de comandos](docs/screenshot-commands.png)
+| ![Cupom](docs/screenshot.png) | ![Pedido de cozinha](docs/screenshot-dark.png) | ![Log de comandos](docs/screenshot-commands.png) |
 
 ## Início rápido
 
-Construa a imagem uma vez (a partir de um clone deste repositório):
+Clone o repositório e use o Docker Compose para subir uma impressora de 80 mm na porta `9100` e
+outra de 58 mm na porta `9101`.
 
 ```sh
-docker build -t escpos-printer-simulator .
+git clone https://github.com/segabrielcarvalho/escpos-printer-simulator.git
+cd escpos-printer-simulator
+docker compose up --build -d
 ```
 
-Rode com um comando:
+Abra <http://localhost:8080> e envie um cupom de exemplo de outro terminal com Node.js ou Python 3.
 
 ```sh
-docker run --rm -p 9100:9100 -p 8080:8080 -v escpos-data:/data escpos-printer-simulator
+node examples/print-demo.mjs 127.0.0.1 9100 48
+# Ou: python3 examples/print_demo.py 127.0.0.1 9100 48
 ```
 
-Abra <http://localhost:8080> e imprima algo:
-
-```sh
-printf '\033@\033a\001\035!\021Hello!\n\035!\000It works.\n\n\n\035V\001' | nc -N localhost 9100
-```
-
-(Com o netcat tradicional, use `nc -q 1` no lugar de `nc -N`.)
-
-### Com Docker Compose
-
-O [`docker-compose.yml`](docker-compose.yml) sobe duas impressoras: uma de cupom de 80 mm na 9100 e uma
-de cozinha de 58 mm na 9101:
-
-```sh
-docker compose up -d
-```
+Para testar seu sistema na mesma máquina, configure a impressora como TCP bruto / JetDirect em
+`127.0.0.1:9100`. Use a porta `9101` para a impressora de cozinha. A interface web e a API não exigem
+autenticação. Use o Compose em uma rede de desenvolvimento confiável.
 
 ### Sem Docker
 
-O Node.js 24 ou mais novo roda os fontes TypeScript diretamente. Não há dependências de runtime:
+Na pasta do repositório, execute com Node.js 24 ou mais recente. O simulador roda sem dependências npm de produção.
 
 ```sh
-npm start                       # impressora na 9100, interface web na 8080, jobs em ./data
-PRINTERS="a:9100,b:9101" npm start
+BIND_HOST=127.0.0.1 npm start
 ```
 
-## Exemplos
-
-A pasta [`examples/`](examples) imprime um cupom de demonstração com acentos, tamanhos, negrito,
-sublinhado, texto invertido, código de barras EAN-13, QR code, um logo em imagem raster, corte e
-abertura de gaveta:
-
-```sh
-node examples/print-demo.mjs localhost 9100 48      # Node.js, sem dependências
-python3 examples/print_demo.py localhost 9100 48    # só biblioteca padrão do Python 3 (e lê o DLE EOT antes)
-sh examples/print-demo.sh localhost 9100            # printf + nc
-```
+A impressora escuta na porta `9100` e a interface web na `8080`. Os cupons são salvos em `./data`.
+Veja [exemplos](examples/) de cupons e [limitações](#limitações) para conferir a cobertura do protocolo.
 
 ## Configuração
 
@@ -253,16 +217,16 @@ comandos não suportados.
 
 ### Uso em testes automatizados
 
-```sh
-SINCE=$(date +%s%3N)
-./run-my-pos-flow.sh                                              # o seu código imprime na :9100
-curl -s "localhost:8080/api/jobs/wait?printer=receipt&since=$SINCE&timeout=10000" > job.json
-curl -s "localhost:8080/api/jobs/$(jq -r .id job.json)/text" | grep -q "TOTAL R\$ 49,94"
+Com o Compose em execução, envie um cupom de exemplo e confira a última impressão com `curl` e `jq`. Para aguardar um novo cupom em um teste, use `/api/jobs/wait`.
 
-# faz a próxima impressão falhar
-curl -s -X PUT localhost:8080/api/printers/receipt/state -d '{"paperOut":true}'
-curl -s -X PUT localhost:8080/api/printers/receipt/state -d '{"mode":"reset","resetAfterBytes":100}'
-curl -s -X PUT localhost:8080/api/printers/receipt/state -d '{"mode":"online","paperOut":false}'
+```sh
+node examples/print-demo.mjs 127.0.0.1 9100 48
+curl -fsS 'http://localhost:8080/api/jobs/latest?printer=receipt' |
+  jq -e '.printed and (.text | contains("CAFÉ SIMULAÇÃO"))'
+
+# Simula falta de papel e depois restaura a impressora
+curl -fsS -X PUT http://localhost:8080/api/printers/receipt/state -d '{"paperOut":true}'
+curl -fsS -X PUT http://localhost:8080/api/printers/receipt/state -d '{"paperOut":false}'
 ```
 
 ## IP próprio na rede local

@@ -1,93 +1,58 @@
 # ESC/POS Printer Simulator
 
-**A network thermal receipt printer that lives in a Docker container.** Point your POS, kitchen or
-ordering system at port `9100` and watch every receipt appear, live, in your browser, with fonts, sizes,
-barcodes, QR codes, images, cuts and cash-drawer kicks. It answers status queries like a real printer does,
-and you can make it fail on purpose.
+Test receipt and kitchen-ticket printing from a POS or ordering system without physical hardware. Send
+ESC/POS bytes over raw TCP and watch the receipt appear live in your browser.
 
 [Português (Brasil)](README.pt-BR.md)
 
-![Receipts arriving live in the web viewer](docs/demo.gif)
+![Live receipt preview](docs/demo.gif)
 
-## Why
+- Run multiple virtual printers with 58 mm or 80 mm paper.
+- Preview formatted text, QR codes, barcodes, and raster images. Inspect decoded commands and raw bytes.
+- Use the HTTP API to wait for print jobs and check receipt contents in end-to-end tests.
+- Simulate paper outages, open covers, cutter errors, and TCP connection failures. Query status with ESC/POS.
+- Test LAN discovery with optional mDNS/DNS-SD and read-only SNMP.
 
-Testing software that prints is painful: you need a physical printer, paper, somebody looking at it,
-and you still can't reproduce "the printer ran out of paper in the middle of a rush" on demand.
-This simulator gives you:
-
-- **A real network endpoint.** Raw TCP / JetDirect on port 9100, like Epson, Bematech, Elgin, Daruma,
-  Xprinter, Rongta and most other ESC/POS printers. Your code doesn't know it's not a printer.
-- **Receipts you can see and assert on.** A web page renders each job as paper at the right width, and an
-  HTTP API gives you the decoded text for automated (E2E) tests.
-- **Printer status that matches reality.** `DLE EOT` and `GS r` get the same bytes a real printer sends
-  for "online", "cover open", "paper out", "paper low" and "cutter error".
-- **Failures on demand.** Refuse connections, hang, reset after N bytes, close without reading,
-  read slowly. Test your timeouts and retries before your customers do.
-- **Discovery like a real device (optional).** Give each virtual printer its own IP and MAC on your LAN,
-  announced over mDNS/DNS-SD and SNMP.
-
-| Receipt view | Kitchen ticket, dark mode | Phone |
+| Receipt | Kitchen ticket | Command log |
 |---|---|---|
-| ![Receipt](docs/screenshot.png) | ![Kitchen ticket](docs/screenshot-dark.png) | ![Mobile](docs/screenshot-mobile.png) |
-
-The decoded command log for every job:
-
-![Command log](docs/screenshot-commands.png)
+| ![Receipt](docs/screenshot.png) | ![Kitchen ticket](docs/screenshot-dark.png) | ![Command log](docs/screenshot-commands.png) |
 
 ## Quick start
 
-Build the image once (from a clone of this repository):
+Clone the repository and use Docker Compose to start an 80 mm printer on port `9100` and a 58 mm
+printer on port `9101`.
 
 ```sh
-docker build -t escpos-printer-simulator .
+git clone https://github.com/segabrielcarvalho/escpos-printer-simulator.git
+cd escpos-printer-simulator
+docker compose up --build -d
 ```
 
-Run it with one command:
+Open <http://localhost:8080> and send a sample from a second terminal with Node.js or Python 3.
 
 ```sh
-docker run --rm -p 9100:9100 -p 8080:8080 -v escpos-data:/data escpos-printer-simulator
+node examples/print-demo.mjs 127.0.0.1 9100 48
+# Or: python3 examples/print_demo.py 127.0.0.1 9100 48
 ```
 
-Open <http://localhost:8080> and print something:
-
-```sh
-printf '\033@\033a\001\035!\021Hello!\n\035!\000It works.\n\n\n\035V\001' | nc -N localhost 9100
-```
-
-(Use `nc -q 1` instead of `nc -N` with traditional netcat.)
-
-### With Docker Compose
-
-[`docker-compose.yml`](docker-compose.yml) runs two printers, an 80 mm receipt printer on 9100 and a
-58 mm kitchen printer on 9101:
-
-```sh
-docker compose up -d
-```
+To test your own software, configure its printer as raw TCP / JetDirect at `127.0.0.1:9100` if it runs
+on the same machine. Use port `9101` for the kitchen printer. The web UI and API are unauthenticated.
+Use the Compose setup on a trusted development network.
 
 ### Without Docker
 
-Node.js 24 or newer runs the TypeScript sources directly. There are no runtime dependencies:
+From the cloned repository, run with Node.js 24 or newer. The simulator has no runtime npm dependencies.
 
 ```sh
-npm start                       # printer on 9100, web UI on 8080, jobs in ./data
-PRINTERS="a:9100,b:9101" npm start
+BIND_HOST=127.0.0.1 npm start
 ```
 
-## Examples
-
-[`examples/`](examples) prints a demo receipt with Portuguese accents, sizes, bold, underline,
-inverse text, an EAN-13 barcode, a QR code, a raster logo, a cut and a drawer kick:
-
-```sh
-node examples/print-demo.mjs localhost 9100 48      # Node.js, no dependencies
-python3 examples/print_demo.py localhost 9100 48    # Python 3 standard library (also reads DLE EOT first)
-sh examples/print-demo.sh localhost 9100            # printf + nc
-```
+The printer listens on port `9100` and the web UI on `8080`. Jobs are saved in `./data`.
+See [examples](examples/) for receipt samples and [limitations](#limitations) for protocol coverage.
 
 ## Configuration
 
-Everything is configured with environment variables.
+Set environment variables before starting the simulator. In Compose, use the service’s `environment` section.
 
 | Variable | Default | Description |
 |---|---|---|
@@ -248,16 +213,16 @@ counts of cuts, drawer kicks, barcodes, QR codes, images and unsupported command
 
 ### Using it in automated tests
 
-```sh
-SINCE=$(date +%s%3N)
-./run-my-pos-flow.sh                                              # your code prints to :9100
-curl -s "localhost:8080/api/jobs/wait?printer=receipt&since=$SINCE&timeout=10000" > job.json
-curl -s "localhost:8080/api/jobs/$(jq -r .id job.json)/text" | grep -q "TOTAL R\$ 49,94"
+With the Compose setup running, send a sample and verify the latest receipt with `curl` and `jq`. For a test that waits for a new receipt, use `/api/jobs/wait`.
 
-# make the next print fail
-curl -s -X PUT localhost:8080/api/printers/receipt/state -d '{"paperOut":true}'
-curl -s -X PUT localhost:8080/api/printers/receipt/state -d '{"mode":"reset","resetAfterBytes":100}'
-curl -s -X PUT localhost:8080/api/printers/receipt/state -d '{"mode":"online","paperOut":false}'
+```sh
+node examples/print-demo.mjs 127.0.0.1 9100 48
+curl -fsS 'http://localhost:8080/api/jobs/latest?printer=receipt' |
+  jq -e '.printed and (.text | contains("CAFÉ SIMULAÇÃO"))'
+
+# Simulate a paper outage, then restore the printer
+curl -fsS -X PUT http://localhost:8080/api/printers/receipt/state -d '{"paperOut":true}'
+curl -fsS -X PUT http://localhost:8080/api/printers/receipt/state -d '{"paperOut":false}'
 ```
 
 ## Own IP on the LAN
